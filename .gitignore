@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+*.log
+TestResults/
+coverage/
+publish/
+artifacts/
+appsettings.Local.json
+.env
+*.pubxml
+node_modules/

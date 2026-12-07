@@ -1,0 +1,97 @@
+@page "/organiser/events"
+@attribute [Authorize(Roles = Roles.AdminOrOrganiser)]
+@inject ApiClient Api
+@inject ClientTime Time
+@inject IJSRuntime Js
+
+<PageTitle>Manage events</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Manage events</h2>
+    <a class="btn btn-primary" href="organiser/events/new">+ New event</a>
+</div>
+
+@if (error is not null) { <div class="alert alert-danger">@error</div> }
+
+@if (loading)
+{
+    <div class="spinner-border text-primary"></div>
+}
+else if (items.Count == 0)
+{
+    <div class="alert alert-info">You have not created any events yet.</div>
+}
+else
+{
+    <div class="table-responsive">
+    <table class="table table-hover align-middle bg-white">
+        <thead><tr><th>Title</th><th>Start</th><th>Status</th><th>Registered</th><th>Waitlist</th><th class="text-end">Actions</th></tr></thead>
+        <tbody>
+        @foreach (var e in items)
+        {
+            <tr>
+                <td><a href="events/@e.Id">@e.Title</a><div class="small text-muted">@e.CategoryName &middot; @e.OrganiserName</div></td>
+                <td>@Time.Format(e.StartUtc)</td>
+                <td><span class="badge @Ui.StatusBadge(e.Status)">@e.Status</span></td>
+                <td>@e.ConfirmedCount / @e.Capacity</td>
+                <td>@e.WaitlistCount</td>
+                <td class="text-end text-nowrap">
+                    <a class="btn btn-sm btn-outline-secondary" href="organiser/events/@e.Id/attendance">Attendance</a>
+                    @if (e.Status is "Draft" or "Published")
+                    {
+                        <a class="btn btn-sm btn-outline-primary" href="organiser/events/@e.Id/edit">Edit</a>
+                    }
+                    @if (e.Status == "Draft")
+                    {
+                        <button class="btn btn-sm btn-success" @onclick="() => PublishAsync(e)">Publish</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(e)">Delete</button>
+                    }
+                    @if (e.Status == "Published")
+                    {
+                        <button class="btn btn-sm btn-danger" @onclick="() => CancelAsync(e)">Cancel event</button>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+}
+
+@code {
+    private List<EventDto> items = new();
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var res = await Api.GetAsync<List<EventDto>>("api/events/mine");
+        if (res.Ok) items = res.Value ?? new(); else error = res.Error;
+        loading = false;
+    }
+
+    private async Task PublishAsync(EventDto e)
+    {
+        var res = await Api.PostAsync<EventDto>($"api/events/{e.Id}/publish");
+        error = res.Ok ? null : res.Error;
+        await LoadAsync();
+    }
+
+    private async Task CancelAsync(EventDto e)
+    {
+        if (!await Js.InvokeAsync<bool>("confirm", $"Cancel '{e.Title}'? All registrations will be cancelled and participants notified.")) return;
+        var res = await Api.PostAsync<EventDto>($"api/events/{e.Id}/cancel");
+        error = res.Ok ? null : res.Error;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(EventDto e)
+    {
+        if (!await Js.InvokeAsync<bool>("confirm", $"Delete draft '{e.Title}'?")) return;
+        var res = await Api.DeleteAsync($"api/events/{e.Id}");
+        error = res.Ok ? null : res.Error;
+        await LoadAsync();
+    }
+}

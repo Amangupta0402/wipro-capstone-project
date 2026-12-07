@@ -1,0 +1,88 @@
+@page "/organiser/events/{Id:guid}/attendance"
+@attribute [Authorize(Roles = Roles.AdminOrOrganiser)]
+@inject ApiClient Api
+@inject ClientTime Time
+@inject IJSRuntime Js
+
+<PageTitle>Attendance</PageTitle>
+
+<a href="organiser/events" class="text-decoration-none">&larr; Manage events</a>
+
+@if (error is not null) { <div class="alert alert-danger mt-3">@error</div> }
+
+@if (loading)
+{
+    <div class="spinner-border text-primary mt-3"></div>
+}
+else if (report is not null)
+{
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 mb-3">
+        <div>
+            <h2 class="mb-0">@report.Title</h2>
+            <span class="text-muted">@Time.Format(report.StartUtc)</span>
+        </div>
+        <button class="btn btn-outline-primary" @onclick="DownloadCsvAsync">Download CSV</button>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3"><div class="card stat-card text-center"><div class="card-body"><div class="display-6">@report.Confirmed / @report.Capacity</div><div class="text-muted">Confirmed</div></div></div></div>
+        <div class="col-6 col-md-3"><div class="card stat-card text-center"><div class="card-body"><div class="display-6">@report.Waitlisted</div><div class="text-muted">Waitlisted</div></div></div></div>
+        <div class="col-6 col-md-3"><div class="card stat-card text-center"><div class="card-body"><div class="display-6">@report.Attended</div><div class="text-muted">Attended</div></div></div></div>
+        <div class="col-6 col-md-3"><div class="card stat-card text-center"><div class="card-body"><div class="display-6">@report.AttendanceRate%</div><div class="text-muted">Attendance rate</div></div></div></div>
+    </div>
+
+    <div class="table-responsive">
+    <table class="table table-hover align-middle bg-white">
+        <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Booked</th><th class="text-center">Attended</th></tr></thead>
+        <tbody>
+        @foreach (var a in report.Attendees)
+        {
+            <tr>
+                <td>@a.FullName</td>
+                <td>@a.Email</td>
+                <td><span class="badge @Ui.StatusBadge(a.Status)">@a.Status</span></td>
+                <td>@Time.Format(a.BookedUtc)</td>
+                <td class="text-center">
+                    @if (a.Status == "Confirmed")
+                    {
+                        <input type="checkbox" class="form-check-input" checked="@a.Attended"
+                               @onchange="e => ToggleAsync(a, (bool)(e.Value ?? false))" />
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private AttendanceReportDto? report;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var res = await Api.GetAsync<AttendanceReportDto>($"api/reports/events/{Id}/attendance");
+        if (res.Ok) report = res.Value; else error = res.Error;
+        loading = false;
+    }
+
+    private async Task ToggleAsync(AttendeeDto a, bool attended)
+    {
+        var res = await Api.PutAsync<Unit>($"api/bookings/{a.BookingId}/attendance", new MarkAttendanceRequest { Attended = attended });
+        error = res.Ok ? null : res.Error;
+        await LoadAsync();
+    }
+
+    private async Task DownloadCsvAsync()
+    {
+        var res = await Api.GetTextAsync($"api/reports/events/{Id}/attendance.csv");
+        if (res.Ok) await Js.InvokeVoidAsync("eventApp.downloadFile", $"attendance-{Id}.csv", "text/csv", res.Value);
+        else error = res.Error;
+    }
+}

@@ -1,0 +1,75 @@
+@page "/dashboard"
+@attribute [Authorize(Roles = Roles.AdminOrOrganiser)]
+@inject ApiClient Api
+@inject ClientTime Time
+
+<PageTitle>Dashboard</PageTitle>
+<h2 class="mb-3">Dashboard</h2>
+
+@if (error is not null) { <div class="alert alert-danger">@error</div> }
+
+@if (loading)
+{
+    <div class="spinner-border text-primary"></div>
+}
+else if (data is not null)
+{
+    <div class="row g-3 mb-4">
+        @foreach (var (label, value) in Stats(data))
+        {
+            <div class="col-6 col-md-3">
+                <div class="card stat-card text-center"><div class="card-body">
+                    <div class="display-6">@value</div><div class="text-muted">@label</div>
+                </div></div>
+            </div>
+        }
+    </div>
+
+    <h5>Most popular events</h5>
+    <div class="table-responsive">
+    <table class="table bg-white align-middle">
+        <thead><tr><th>Event</th><th>Start</th><th>Status</th><th>Confirmed</th><th>Waitlisted</th><th>Attended</th><th>Fill</th></tr></thead>
+        <tbody>
+        @foreach (var e in data.TopEvents)
+        {
+            var pct = e.Capacity == 0 ? 0 : (int)Math.Round(e.Confirmed * 100.0 / e.Capacity);
+            <tr>
+                <td><a href="organiser/events/@e.EventId/attendance">@e.Title</a></td>
+                <td>@Time.Format(e.StartUtc)</td>
+                <td><span class="badge @Ui.StatusBadge(e.Status)">@e.Status</span></td>
+                <td>@e.Confirmed / @e.Capacity</td>
+                <td>@e.Waitlisted</td>
+                <td>@e.Attended</td>
+                <td style="min-width:140px">
+                    <div class="progress"><div class="progress-bar" style="width:@(pct)%">@pct%</div></div>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+}
+
+@code {
+    private DashboardDto? data;
+    private bool loading = true;
+    private string? error;
+
+    private static IEnumerable<(string Label, int Value)> Stats(DashboardDto d)
+    {
+        yield return ("Events", d.TotalEvents);
+        yield return ("Published", d.PublishedEvents);
+        yield return ("Upcoming", d.UpcomingEvents);
+        yield return ("Confirmed bookings", d.ConfirmedBookings);
+        yield return ("Waitlisted", d.WaitlistedBookings);
+        yield return ("Cancelled", d.CancelledBookings);
+        if (d.TotalUsers > 0) yield return ("Registered users", d.TotalUsers);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var res = await Api.GetAsync<DashboardDto>("api/reports/dashboard");
+        if (res.Ok) data = res.Value; else error = res.Error;
+        loading = false;
+    }
+}

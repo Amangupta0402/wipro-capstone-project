@@ -1,0 +1,58 @@
+@page "/notifications"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject ClientTime Time
+
+<PageTitle>Notifications</PageTitle>
+<h2 class="mb-3">Notifications</h2>
+
+@if (error is not null) { <div class="alert alert-danger">@error</div> }
+
+@if (loading)
+{
+    <div class="spinner-border text-primary"></div>
+}
+else if (items.Count == 0)
+{
+    <div class="alert alert-info">No notifications yet.</div>
+}
+else
+{
+    <div class="list-group">
+        @foreach (var n in items)
+        {
+            <div class="list-group-item d-flex justify-content-between align-items-start @(n.IsRead ? "" : "list-group-item-primary")">
+                <div>
+                    <div class="fw-semibold">@n.Message</div>
+                    <small class="text-muted">@n.Type &middot; @Time.Format(n.CreatedUtc)</small>
+                </div>
+                @if (!n.IsRead)
+                {
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => MarkReadAsync(n)">Mark read</button>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<NotificationDto> items = new();
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var res = await Api.GetAsync<List<NotificationDto>>("api/notifications");
+        if (res.Ok) items = res.Value ?? new(); else error = res.Error;
+        loading = false;
+    }
+
+    private async Task MarkReadAsync(NotificationDto n)
+    {
+        var res = await Api.PostAsync<Unit>($"api/notifications/{n.Id}/read");
+        error = res.Ok ? null : res.Error;
+        await LoadAsync();
+    }
+}

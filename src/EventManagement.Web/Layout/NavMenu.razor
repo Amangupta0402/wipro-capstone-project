@@ -1,0 +1,51 @@
+@inject JwtAuthStateProvider Auth
+@inject NavigationManager Nav
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+    <div class="container">
+        <a class="navbar-brand" href="">XYZ Events</a>
+        <button class="navbar-toggler" type="button" @onclick="() => collapsed = !collapsed">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="@(collapsed ? "collapse" : "") navbar-collapse">
+            <ul class="navbar-nav me-auto" @onclick="() => collapsed = true">
+                <li class="nav-item"><NavLink class="nav-link" href="" Match="NavLinkMatch.All">Events</NavLink></li>
+                <AuthorizeView>
+                    <Authorized>
+                        <li class="nav-item"><NavLink class="nav-link" href="my-bookings">My Bookings</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="notifications">Notifications</NavLink></li>
+                    </Authorized>
+                </AuthorizeView>
+                <AuthorizeView Roles="@Roles.AdminOrOrganiser">
+                    <li class="nav-item"><NavLink class="nav-link" href="dashboard">Dashboard</NavLink></li>
+                    <li class="nav-item"><NavLink class="nav-link" href="organiser/events">Manage Events</NavLink></li>
+                </AuthorizeView>
+                <AuthorizeView Roles="@Roles.Admin">
+                    <li class="nav-item"><NavLink class="nav-link" href="admin/users">Users</NavLink></li>
+                </AuthorizeView>
+            </ul>
+            <ul class="navbar-nav" @onclick="() => collapsed = true">
+                <AuthorizeView>
+                    <Authorized>
+                        <li class="nav-item"><NavLink class="nav-link" href="profile">@context.User.Identity?.Name</NavLink></li>
+                        <li class="nav-item"><a class="nav-link" href="" @onclick="LogoutAsync" @onclick:preventDefault>Sign out</a></li>
+                    </Authorized>
+                    <NotAuthorized>
+                        <li class="nav-item"><NavLink class="nav-link" href="login">Sign in</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="register">Register</NavLink></li>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+@code {
+    private bool collapsed = true;
+
+    private async Task LogoutAsync()
+    {
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("");
+    }
+}

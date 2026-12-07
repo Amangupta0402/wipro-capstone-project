@@ -1,0 +1,52 @@
+@page "/login"
+@inject ApiClient Api
+@inject JwtAuthStateProvider Auth
+@inject NavigationManager Nav
+
+<PageTitle>Sign in</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card"><div class="card-body">
+            <h3 class="mb-3">Sign in</h3>
+            @if (error is not null) { <div class="alert alert-danger">@error</div> }
+            <EditForm Model="model" OnValidSubmit="SubmitAsync">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label class="form-label">Email</label>
+                    <InputText class="form-control" @bind-Value="model.Email" autocomplete="username" />
+                    <ValidationMessage For="() => model.Email" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Password</label>
+                    <InputText type="password" class="form-control" @bind-Value="model.Password" autocomplete="current-password" />
+                    <ValidationMessage For="() => model.Password" />
+                </div>
+                <button class="btn btn-primary w-100" disabled="@busy">@(busy ? "Signing in..." : "Sign in")</button>
+            </EditForm>
+            <div class="d-flex justify-content-between mt-3 small">
+                <a href="forgot-password">Forgot password?</a>
+                <a href="register">Create an account</a>
+            </div>
+        </div></div>
+    </div>
+</div>
+
+@code {
+    private readonly LoginRequest model = new();
+    private bool busy;
+    private string? error;
+
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        var res = await Api.PostAsync<AuthResponse>("api/auth/login", model);
+        if (res.Ok && res.Value is not null)
+        {
+            await Auth.SetTokenAsync(res.Value.Token);
+            Nav.NavigateTo("");
+        }
+        else error = res.Error;
+        busy = false;
+    }
+}

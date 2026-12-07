@@ -1,0 +1,59 @@
+@page "/register"
+@inject ApiClient Api
+@inject JwtAuthStateProvider Auth
+@inject NavigationManager Nav
+
+<PageTitle>Register</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card"><div class="card-body">
+            <h3 class="mb-3">Create your account</h3>
+            @if (error is not null) { <div class="alert alert-danger">@error</div> }
+            <EditForm Model="model" OnValidSubmit="SubmitAsync">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label class="form-label">Full name</label>
+                    <InputText class="form-control" @bind-Value="model.FullName" />
+                    <ValidationMessage For="() => model.FullName" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Email</label>
+                    <InputText class="form-control" @bind-Value="model.Email" autocomplete="username" />
+                    <ValidationMessage For="() => model.Email" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Phone (optional)</label>
+                    <InputText class="form-control" @bind-Value="model.PhoneNumber" />
+                    <ValidationMessage For="() => model.PhoneNumber" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Password</label>
+                    <InputText type="password" class="form-control" @bind-Value="model.Password" autocomplete="new-password" />
+                    <div class="form-text">At least 8 characters with an upper-case letter, a lower-case letter and a digit.</div>
+                    <ValidationMessage For="() => model.Password" />
+                </div>
+                <button class="btn btn-primary w-100" disabled="@busy">@(busy ? "Creating..." : "Register")</button>
+            </EditForm>
+        </div></div>
+    </div>
+</div>
+
+@code {
+    private readonly RegisterRequest model = new();
+    private bool busy;
+    private string? error;
+
+    private async Task SubmitAsync()
+    {
+        busy = true; error = null;
+        var res = await Api.PostAsync<AuthResponse>("api/auth/register", model);
+        if (res.Ok && res.Value is not null)
+        {
+            await Auth.SetTokenAsync(res.Value.Token);
+            Nav.NavigateTo("");
+        }
+        else error = res.Error;
+        busy = false;
+    }
+}

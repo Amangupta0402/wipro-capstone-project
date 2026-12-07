@@ -1,0 +1,156 @@
+@page "/organiser/events/new"
+@page "/organiser/events/{Id:guid}/edit"
+@attribute [Authorize(Roles = Roles.AdminOrOrganiser)]
+@inject ApiClient Api
+@inject ClientTime Time
+@inject NavigationManager Nav
+
+<PageTitle>@(Id.HasValue ? "Edit event" : "New event")</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card"><div class="card-body">
+            <h3 class="mb-3">@(Id.HasValue ? "Edit event" : "Create event")</h3>
+            @if (error is not null) { <div class="alert alert-danger">@error</div> }
+            @if (loading)
+            {
+                <div class="spinner-border text-primary"></div>
+            }
+            else
+            {
+                <EditForm Model="model" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator />
+                    <div class="mb-3">
+                        <label class="form-label">Title</label>
+                        <InputText class="form-control" @bind-Value="model.Title" />
+                        <ValidationMessage For="() => model.Title" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <InputTextArea class="form-control" rows="4" @bind-Value="model.Description" />
+                        <ValidationMessage For="() => model.Description" />
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Category</label>
+                            <InputSelect class="form-select" @bind-Value="model.CategoryId">
+                                <option value="0">Select...</option>
+                                @foreach (var c in categories) { <option value="@c.Id">@c.Name</option> }
+                            </InputSelect>
+                            <ValidationMessage For="() => model.CategoryId" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Capacity</label>
+                            <InputNumber class="form-control" @bind-Value="model.Capacity" />
+                            <ValidationMessage For="() => model.Capacity" />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Venue</label>
+                        <InputText class="form-control" @bind-Value="model.Venue" />
+                        <ValidationMessage For="() => model.Venue" />
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Starts (your local time)</label>
+                            <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="model.StartLocal" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Ends (your local time)</label>
+                            <InputDate Type="InputDateType.DateTimeLocal" class="form-control" @bind-Value="model.EndLocal" />
+                        </div>
+                    </div>
+                    <p class="text-muted small">New events start as <strong>Draft</strong>. Publish them from the event list to open registration.</p>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-primary" disabled="@busy">@(busy ? "Saving..." : "Save")</button>
+                        <a class="btn btn-outline-secondary" href="organiser/events">Back</a>
+                    </div>
+                </EditForm>
+            }
+        </div></div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private readonly FormModel model = new();
+    private List<CategoryDto> categories = new();
+    private bool loading = true, busy;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var cats = await Api.GetAsync<List<CategoryDto>>("api/categories");
+        if (cats.Ok && cats.Value is not null) categories = cats.Value;
+
+        if (Id.HasValue)
+        {
+            var res = await Api.GetAsync<EventDto>($"api/events/{Id}");
+            if (res.Ok && res.Value is not null)
+            {
+                var e = res.Value;
+                model.Title = e.Title;
+                model.Description = e.Description;
+                model.Venue = e.Venue;
+                model.Capacity = e.Capacity;
+                model.CategoryId = e.CategoryId;
+                model.StartLocal = Time.ToLocal(e.StartUtc);
+                model.EndLocal = Time.ToLocal(e.EndUtc);
+            }
+            else error = res.Error;
+        }
+        else
+        {
+            var start = Time.ToLocal(DateTime.UtcNow).Date.AddDays(7).AddHours(10);
+            model.StartLocal = start;
+            model.EndLocal = start.AddHours(2);
+        }
+        loading = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (model.EndLocal <= model.StartLocal) { error = "End time must be after the start time."; return; }
+
+        busy = true; error = null;
+        var request = new EventRequest
+        {
+            Title = model.Title,
+            Description = model.Description ?? string.Empty,
+            Venue = model.Venue,
+            Capacity = model.Capacity,
+            CategoryId = model.CategoryId,
+            StartUtc = Time.ToUtc(model.StartLocal),
+            EndUtc = Time.ToUtc(model.EndLocal)
+        };
+
+        var res = Id.HasValue
+            ? await Api.PutAsync<EventDto>($"api/events/{Id}", request)
+            : await Api.PostAsync<EventDto>("api/events", request);
+
+        if (res.Ok) Nav.NavigateTo("organiser/events"); else error = res.Error;
+        busy = false;
+    }
+
+    private sealed class FormModel
+    {
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(150)]
+        public string Title { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.StringLength(4000)]
+        public string? Description { get; set; }
+
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(200)]
+        public string Venue { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Range(1, 100000)]
+        public int Capacity { get; set; } = 50;
+
+        [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue, ErrorMessage = "Please select a category.")]
+        public int CategoryId { get; set; }
+
+        public DateTime StartLocal { get; set; }
+        public DateTime EndLocal { get; set; }
+    }
+}

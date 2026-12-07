@@ -1,0 +1,71 @@
+@page "/my-bookings"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject ClientTime Time
+@inject IJSRuntime Js
+
+<PageTitle>My bookings</PageTitle>
+<h2 class="mb-3">My bookings</h2>
+
+@if (error is not null) { <div class="alert alert-danger">@error</div> }
+
+@if (loading)
+{
+    <div class="spinner-border text-primary"></div>
+}
+else if (items.Count == 0)
+{
+    <div class="alert alert-info">You have no bookings yet. <a href="">Browse events</a>.</div>
+}
+else
+{
+    <div class="table-responsive">
+    <table class="table table-hover align-middle bg-white">
+        <thead><tr><th>Event</th><th>When</th><th>Venue</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var b in items)
+        {
+            <tr>
+                <td><a href="events/@b.EventId">@b.EventTitle</a></td>
+                <td>@Time.Format(b.EventStartUtc)</td>
+                <td>@b.EventVenue</td>
+                <td>
+                    <span class="badge @Ui.StatusBadge(b.Status)">@b.Status</span>
+                    @if (b.WaitlistPosition.HasValue) { <small class="text-muted"> #@b.WaitlistPosition</small> }
+                    @if (b.Attended) { <span class="badge bg-info text-dark ms-1">Attended</span> }
+                </td>
+                <td class="text-end">
+                    @if (b.Status != "Cancelled" && b.EventStartUtc > DateTime.UtcNow && b.EventStatus == "Published")
+                    {
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => CancelAsync(b)">Cancel</button>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+}
+
+@code {
+    private List<BookingDto> items = new();
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var res = await Api.GetAsync<List<BookingDto>>("api/bookings/mine");
+        if (res.Ok) items = res.Value ?? new(); else error = res.Error;
+        loading = false;
+    }
+
+    private async Task CancelAsync(BookingDto b)
+    {
+        if (!await Js.InvokeAsync<bool>("confirm", $"Cancel your registration for '{b.EventTitle}'?")) return;
+        var res = await Api.DeleteAsync($"api/bookings/{b.Id}");
+        error = res.Ok ? null : res.Error;
+        await LoadAsync();
+    }
+}

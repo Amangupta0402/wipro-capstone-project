@@ -1,0 +1,64 @@
+@page "/profile"
+@attribute [Authorize]
+@inject ApiClient Api
+
+<PageTitle>My profile</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card"><div class="card-body">
+            <h3 class="mb-3">My profile</h3>
+            @if (loading) { <div class="spinner-border text-primary"></div> }
+            else if (user is null) { <div class="alert alert-danger">@error</div> }
+            else
+            {
+                @if (error is not null) { <div class="alert alert-danger">@error</div> }
+                @if (saved) { <div class="alert alert-success">Profile updated.</div> }
+                <p class="text-muted mb-1">@user.Email</p>
+                <p>@foreach (var r in user.Roles) { <span class="badge bg-primary me-1">@r</span> }</p>
+                <EditForm Model="model" OnValidSubmit="SaveAsync">
+                    <DataAnnotationsValidator />
+                    <div class="mb-3">
+                        <label class="form-label">Full name</label>
+                        <InputText class="form-control" @bind-Value="model.FullName" />
+                        <ValidationMessage For="() => model.FullName" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Phone</label>
+                        <InputText class="form-control" @bind-Value="model.PhoneNumber" />
+                        <ValidationMessage For="() => model.PhoneNumber" />
+                    </div>
+                    <button class="btn btn-primary" disabled="@busy">Save changes</button>
+                </EditForm>
+            }
+        </div></div>
+    </div>
+</div>
+
+@code {
+    private UserDto? user;
+    private readonly UpdateProfileRequest model = new();
+    private bool loading = true, busy, saved;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var res = await Api.GetAsync<UserDto>("api/auth/me");
+        if (res.Ok && res.Value is not null)
+        {
+            user = res.Value;
+            model.FullName = user.FullName;
+            model.PhoneNumber = user.PhoneNumber;
+        }
+        else error = res.Error;
+        loading = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true; error = null; saved = false;
+        var res = await Api.PutAsync<UserDto>("api/auth/me", model);
+        if (res.Ok) { user = res.Value; saved = true; } else error = res.Error;
+        busy = false;
+    }
+}

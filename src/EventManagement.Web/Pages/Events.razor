@@ -1,0 +1,123 @@
+@page "/"
+@inject ApiClient Api
+@inject ClientTime Time
+
+<PageTitle>Events - XYZ Events</PageTitle>
+
+<h2 class="mb-3">Upcoming events</h2>
+
+<div class="row g-2 mb-4">
+    <div class="col-md-6">
+        <input class="form-control" placeholder="Search by title, venue or description..." @bind="search" @onkeydown="OnKeyDown" />
+    </div>
+    <div class="col-md-4">
+        <select class="form-select" @bind="categoryId">
+            <option value="">All categories</option>
+            @foreach (var c in categories)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2 d-grid">
+        <button class="btn btn-primary" @onclick="SearchAsync">Search</button>
+    </div>
+</div>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+else if (loading)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (result is null || result.Items.Count == 0)
+{
+    <div class="alert alert-info">No upcoming events match your search.</div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var e in result.Items)
+        {
+            <div class="col-md-6 col-lg-4">
+                <div class="card event-card h-100">
+                    <div class="card-body d-flex flex-column">
+                        <span class="badge bg-secondary align-self-start mb-2">@e.CategoryName</span>
+                        <h5 class="card-title">@e.Title</h5>
+                        <p class="card-text text-muted small mb-1">@Time.Format(e.StartUtc)</p>
+                        <p class="card-text text-muted small">@e.Venue</p>
+                        <div class="mt-auto d-flex justify-content-between align-items-center">
+                            @if (e.IsFull)
+                            {
+                                <span class="badge bg-warning text-dark">Full - waitlist open</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success">@e.SeatsLeft seats left</span>
+                            }
+                            <a class="btn btn-sm btn-outline-primary" href="events/@e.Id">Details</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (result.TotalPages > 1)
+    {
+        <div class="d-flex justify-content-center align-items-center gap-3 mt-4">
+            <button class="btn btn-outline-secondary btn-sm" disabled="@(page <= 1)" @onclick="() => GoToAsync(page - 1)">Previous</button>
+            <span>Page @(page) of @result.TotalPages</span>
+            <button class="btn btn-outline-secondary btn-sm" disabled="@(page >= result.TotalPages)" @onclick="() => GoToAsync(page + 1)">Next</button>
+        </div>
+    }
+}
+
+@code {
+    private PagedResult<EventDto>? result;
+    private List<CategoryDto> categories = new();
+    private string? search;
+    private int? categoryId;
+    private int page = 1;
+    private bool loading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var cats = await Api.GetAsync<List<CategoryDto>>("api/categories");
+        if (cats.Ok && cats.Value is not null) categories = cats.Value;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        var url = $"api/events?page={page}&pageSize=9";
+        if (!string.IsNullOrWhiteSpace(search)) url += $"&search={Uri.EscapeDataString(search.Trim())}";
+        if (categoryId.HasValue) url += $"&categoryId={categoryId.Value}";
+
+        var res = await Api.GetAsync<PagedResult<EventDto>>(url);
+        if (res.Ok) result = res.Value; else error = res.Error;
+        loading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        page = 1;
+        await LoadAsync();
+    }
+
+    private async Task GoToAsync(int target)
+    {
+        page = target;
+        await LoadAsync();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SearchAsync();
+    }
+}
